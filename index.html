@@ -440,6 +440,8 @@ table.cst td.cc{padding:0}
 .cch .fs-all:hover{border-color:var(--cen);color:var(--cen)}
 .cch span{font-size:9px;font-weight:700;letter-spacing:.03em;color:var(--ink-3);
   text-transform:none;line-height:1.1;text-align:right;padding-right:3px}
+/* nome da fonte pode quebrar em duas linhas (COGS PADRAO) */
+.cch span{white-space:normal;overflow-wrap:normal}
 /* cotacao USD/BRL da fonte: so leitura, vem da planilha de importacao */
 .cch small.fx{display:block;font-size:8px;font-weight:600;letter-spacing:.02em;color:var(--ink-3);
   text-transform:none;line-height:1.1;text-align:right;padding-right:3px;white-space:nowrap;cursor:help}
@@ -857,11 +859,12 @@ const normSku = v => String(v == null ? '' : v).toUpperCase().replace(/\s+/g, ''
 /* LANDED1 e LANDED2 foram retirados: nao aparecem na tela, na planilha nem no
    banco (a proxima gravacao de cada base ja sai sem eles). Planilha antiga que
    ainda traga essas colunas e lida normalmente — as duas sao ignoradas. */
-const FONTES = ['COGS1','COGS2','LANDED3','ESPECIAL'];
+/* COGS PADRAO (chave interna PADRAO) entrou em dez/2026, depois do ESPECIAL. */
+const FONTES = ['COGS1','COGS2','LANDED3','ESPECIAL','PADRAO'];
 /* Nome mostrado de cada fonte. A chave interna continua LANDED3 (e o que esta
    gravado no banco e o que Relatorios e Lista de precos leem); na tela, no PDF
    e na planilha ela aparece como COGS3. */
-const FONTE_NOME = {LANDED3:'COGS3'};
+const FONTE_NOME = {LANDED3:'COGS3', PADRAO:'COGS PADRÃO'};
 const fNome = f => FONTE_NOME[f] || f;
 let CUSTOS = {fontes:FONTES.slice(), itens:{}, fixos:{},
               grupos:{}, arquivo:''};
@@ -1056,7 +1059,7 @@ const T = {
   pdfBase:'Base', pdfArquivo:'Arquivo', pdfItens:'Itens', pdfGerado:'Gerado em', pdfPor:'por',
   pdfFiltro:'Filtro', pdfLeg:'● fonte marcada no item · * valor herdado de outro item do grupo · itens recuados seguem a referência acima',
   cstExpOk:n=>'Planilha de custos gerada com '+n+' itens.',
-  cstImpErr:'A planilha precisa ter a coluna ID LIMPO e ao menos uma coluna de custo (COGS1, COGS2, COGS3 ou ESPECIAL).',
+  cstImpErr:'A planilha precisa ter a coluna ID LIMPO e ao menos uma coluna de custo (COGS1, COGS2, COGS3, ESPECIAL ou COGS PADRÃO).',
   cstBusca:'Filtrar item (ex.: 7FB55, 9800, WENFUSE)…',
   cstFonte:'Custo usado neste item', cstUsado:'COGS aplicado', cstFxUso:'USD/BRL COGS',
   cstFxUsoTip:'Cotação USD/BRL do COGS aplicado neste item (só informa).',
@@ -1322,7 +1325,7 @@ const T = {
   pdfBase:'Basis', pdfArquivo:'File', pdfItens:'Items', pdfGerado:'Generated', pdfPor:'by',
   pdfFiltro:'Filter', pdfLeg:'● source ticked on the item · * value taken from another item in the group · indented items follow the reference above',
   cstExpOk:n=>'Cost sheet generated with '+n+' items.',
-  cstImpErr:'The sheet needs an ID LIMPO column and at least one cost column (COGS1, COGS2, COGS3 or ESPECIAL).',
+  cstImpErr:'The sheet needs an ID LIMPO column and at least one cost column (COGS1, COGS2, COGS3, ESPECIAL or COGS PADRÃO).',
   cstBusca:'Filter item (e.g. 7FB55, 9800, WENFUSE)…',
   cstFonte:'Cost used for this item', cstUsado:'Applied COGS', cstFxUso:'USD/BRL COGS',
   cstFxUsoTip:'USD/BRL rate of the COGS applied to this item (information only).',
@@ -1611,7 +1614,7 @@ async function obsGravar(){
    importacao. Fica nas preferencias do painel (chave cambio_custos), por
    cenario: {cenario:{COGS1:5.516, COGS2:5.1635, LANDED3:4.9859}}. */
 /* ESPECIAL tambem leva cotacao: a linha USD/BRL da planilha preenche as quatro */
-const FX_FONTES = ['COGS1','COGS2','LANDED3','ESPECIAL'];
+const FX_FONTES = ['COGS1','COGS2','LANDED3','ESPECIAL','PADRAO'];
 let CAMBIO = {};
 const cambioDe = (cen, f) => { const v = +((CAMBIO[cen] || {})[f]); return isFinite(v) && v > 0 ? v : 0; };
 async function cambioGravar(){
@@ -2849,7 +2852,12 @@ async function importarCustos(cells, fileName){
   /* uma coluna por fonte do modelo; a planilha pode trazer so algumas.
      ESPECIAL aceita tambem a grafia em ingles. */
   /* COGS3 e o nome novo de LANDED3: aceita os dois, para planilha antiga continuar valendo */
-  const apelido = n => n === 'SPECIAL' ? 'ESPECIAL' : n === 'COGS3' ? 'LANDED3' : n;
+  /* nome da coluna na planilha -> chave interna (acento e espaco nao importam) */
+  const apelido = n => {
+    const x = n.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    return x === 'SPECIAL' ? 'ESPECIAL' : x === 'COGS3' ? 'LANDED3'
+         : (x === 'COGSPADRAO' || x === 'PADRAO' || x === 'STANDARDCOGS') ? 'PADRAO' : x;
+  };
   const col = FONTES.map(()=>-1);
   head.forEach((h,i)=>{
     const n = apelido(String(h).trim().toUpperCase().replace(/\s+/g,''));
